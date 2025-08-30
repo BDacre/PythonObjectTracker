@@ -1,7 +1,8 @@
 import pupil_apriltags
+from Tracker import Tracker
 
 
-class AprilTagTracker():
+class AprilTagTracker(Tracker):
     MAX_APPEARANCES = 5
 
     def __init__(self, detection) -> None:

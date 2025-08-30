@@ -6,6 +6,7 @@ import multiprocessing
 from typing import List
 from AprilTagTracker.AprilTagTracker import AprilTagTracker
 from CameraControl import CameraControl
+from Detector import Detector
 
 """
 AprilTagDetector is a class for detecting and tracking AprilTags in video frames. 
@@ -50,7 +51,7 @@ Parameters:
         The physical size of the AprilTag in meters.
 """
 
-class AprilTagDetector():
+class AprilTagDetector(Detector):
     def __init__(self, cam: CameraControl, shared_list, tag_families: str = "tag16h5", 
                  tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True) -> None:
 
