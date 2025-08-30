@@ -1,0 +1,36 @@
+import pupil_apriltags
+
+
+class AprilTagTracker():
+    MAX_APPEARANCES = 5
+
+    def __init__(self, detection) -> None:
+
+        self.detection: pupil_apriltags.Detection = detection
+        self.tolerance = 50
+        self.active = False
+        self.appearances = 1
+        self.threshold = 3
+
+    def update(self, found, new_tag=None):
+
+        if found:
+            self.detection = new_tag
+            if self.appearances < self.MAX_APPEARANCES:
+                self.appearances += 1
+
+            if self.appearances >= self.threshold:
+                self.active = True
+            else:
+                self.active = False
+
+        if not found:
+            self.appearances -= 1
+
+    def compare(self, new_tag: pupil_apriltags.Detection):
+        # Check if the tag has the same ID
+        if self.detection.tag_id == new_tag.tag_id:
+            return True
+
+        else:
+            return False

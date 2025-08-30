@@ -1,0 +1,192 @@
+import cv2
+import pupil_apriltags as pat
+import numpy as np
+import time
+import multiprocessing
+from typing import List
+from AprilTagTracker.AprilTagTracker import AprilTagTracker
+from CameraControl import CameraControl
+
+"""
+AprilTagDetector is a class for detecting and tracking AprilTags in video frames. 
+It uses the pupil_apriltags library for detection and provides functionality to filter, 
+track, and manage detected tags.
+Attributes:
+    _cam (cv2.VideoCapture): The video capture object used to read frames from the camera.
+    _detector (pat.Detector): The AprilTag detector instance.
+    _camera_intrinsics (List): The camera intrinsic parameters [fx, fy, cx, cy].
+    _tracked_tags (List[pat.Detection]): List of currently tracked tags.
+    _tracked_ids (List[int]): List of IDs of currently tracked tags.
+    _active_tags (List[pat.Detection]): List of active tags being tracked.
+    _shared_list (multiprocessing.Manager().list): Shared list for inter-process communication.
+    _tag_size (float): The size of the AprilTag in meters.
+Methods:
+    __init__(cam, shared_list, camera_intrinsics, tag_size):
+        Initializes the AprilTagDetector with the given camera, shared list, camera intrinsics, and tag size.
+    run():
+        Continuously processes video frames to detect and track AprilTags.
+    get_active_tags() -> List[pat.Detection]:
+        Returns the list of currently active tags.
+    _verify_affine_homography(tag):
+        Verifies if the homography of a tag is affine.
+    _verify_area(tag):
+        Verifies if the area of a tag is within a valid range.
+    _filter_tag(tag):
+        Applies filtering criteria to determine if a tag should be tracked.
+    _preprocess_image(image):
+        Preprocesses an image by converting it to grayscale, applying Gaussian blur, and histogram equalization.
+Parameters:
+    cam (cv2.VideoCapture): 
+        The video capture object used to read frames from the camera.
+    shared_list (multiprocessing.Manager().list): 
+        A shared list for inter-process communication to store active tags.
+    camera_intrinsics (List[float]): 
+        A list containing the camera intrinsic parameters [fx, fy, cx, cy].
+        - fx: Focal length in the x direction (in pixels).
+        - fy: Focal length in the y direction (in pixels).
+        - cx: Principal point x-coordinate (in pixels).
+        - cy: Principal point y-coordinate (in pixels).
+    tag_size (float): 
+        The physical size of the AprilTag in meters.
+"""
+
+class AprilTagDetector():
+    def __init__(self, cam: CameraControl, shared_list, tag_families: str = "tag16h5", 
+                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True) -> None:
+
+        self.cam: CameraControl = cam
+        self._cam_principal_point = cam.get_principal_point()
+        self._cam_focal_length = cam.get_focal_length()
+        self._camera_intrinsics = [self._cam_focal_length[0], self._cam_focal_length[1], self._cam_principal_point[0], self._cam_principal_point[1]]
+
+        self._detector = pat.Detector(
+            families=tag_families,
+            nthreads=1,
+            quad_decimate=2.0,
+            quad_sigma=1.0,
+            refine_edges=1,
+            decode_sharpening=0.25,
+            debug=0)
+
+        self._tracked_tags: List[pat.Detection] = []
+        self._tracked_ids: List[int] = []
+        self._active_tags: List[pat.Detection] = []
+
+        self._shared_list = shared_list
+
+        self._tag_size = tag_size #meters
+        self._estimate_tag_pose = estimate_tag_pose
+
+        #Filtering options
+        self.area_detection_threshold =  200 # Default area threshold
+        self.max_tag_id = max_tag_id
+
+    # def start(self) -> None:
+    #     self._process.start()
+
+    def detect(self) -> None:
+        # now = time.perf_counter()
+        success, frame = self.cam.read_frame()
+        if not success:
+            print("Failed to read frame from camera.")
+            return
+
+        processed_image = self._preprocess_image(frame)
+
+        unfiltered_tags = self._detector.detect(processed_image, estimate_tag_pose=self._estimate_tag_pose, camera_params=(self._camera_intrinsics), tag_size=(self._tag_size))
+
+        #determine what detected tags to keep
+        new_tags = list(filter(self._filter_tag, unfiltered_tags))
+
+        
+        #Check Tags that were previously tracked
+        for tracked_tag in self._tracked_tags:
+            found = False
+            for current_tag in new_tags:
+                if tracked_tag.compare(current_tag):
+                    tracked_tag.update(True, current_tag)
+                    found = True
+                    break
+
+            if not found:
+                tracked_tag.update(False)
+
+        for new_tag in new_tags:
+            if new_tag.tag_id not in self._tracked_ids:
+                self._tracked_tags.append(AprilTagTracker(new_tag))
+                self._tracked_ids.append(new_tag.tag_id)
+
+        for index, tracked_tag in enumerate(self._tracked_tags):
+            if tracked_tag.appearances < 1:
+                self._tracked_tags.pop(index)
+                self._tracked_ids.remove(tracked_tag.detection.tag_id)
+                print(f"TAG {tracked_tag.detection.tag_id} NO LONGER TRACKED")
+
+        # for tracked_tag in self.tracked_tags:
+        #     if tracked_tag.active:
+        #         print(time.perf_counter(), tracked_tag.detection.tag_id, tracked_tag.appearances)
+        self._active_tags = list(filter(lambda tag: tag.active, self._tracked_tags))
+        self._active_tags = list(map(lambda tag: tag.detection, self._active_tags))
+
+        self._shared_list.append(self._active_tags) 
+
+    def get_active_tags(self) -> List[pat.Detection]:
+        return self._active_tags
+
+    def _verify_affine_homography(self, tag):
+        AFFINE_THRESHOLD = (0.1, 0.1, 0.1)
+
+        # Get homography
+        homography = tag.homography
+
+        # Get degrees of freedom that should be 0, 0, 1 (Affine transformation)
+        dof1, dof2, dof3 = homography[2]
+
+        # Verify if the homography is affine
+        return abs(dof1) < AFFINE_THRESHOLD[0] and abs(dof2) < AFFINE_THRESHOLD[1] and abs(dof3) - 1 < AFFINE_THRESHOLD[2]
+
+    def _verify_area(self, tag):
+
+        # Get tag corners
+        corners = tag.corners
+
+        # Get tag width and height
+        # Calculate the distance between the first and second corner
+        width = np.linalg.norm(corners[0] - corners[1])
+        # Calculate the distance between the second and third corner
+        height = np.linalg.norm(corners[1] - corners[2])
+
+        # Get tag area
+        area = width * height
+
+        # Verify if the tag area is in the range
+        return area > self.area_detection_threshold
+
+    #Filter detected tags to remove unwanted detections
+    def _filter_tag(self, tag):
+        # Add filters
+        return (self._verify_affine_homography(tag) and
+                self._verify_area(tag) and
+                tag.tag_id <= self.max_tag_id)
+
+    def _preprocess_image(self, image):
+
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)  # Convert to grayscale
+        blured = cv2.GaussianBlur(gray, (5, 5), 0)  # Gaussian blur
+        equalized = cv2.equalizeHist(blured)  # Histogram equalization
+
+        return equalized
+
+        # gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    
+        # # Add noise reduction
+        # denoised = cv2.fastNlMeansDenoising(gray)
+        
+        # # Use bilateral filter instead of Gaussian for edge preservation
+        # filtered = cv2.bilateralFilter(denoised, 9, 75, 75)
+        
+        # # Adaptive histogram equalization for better contrast
+        # clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
+        # equalized = clahe.apply(filtered)
+        
+        # return equalized

@@ -1,0 +1,10 @@
+setup.py
+AprilTagTracker/AprilTagDetector.py
+AprilTagTracker/AprilTagTracker.py
+AprilTagTracker/TagVisualization.py
+AprilTagTracker/__init__.py
+AprilTagTracker.egg-info/PKG-INFO
+AprilTagTracker.egg-info/SOURCES.txt
+AprilTagTracker.egg-info/dependency_links.txt
+AprilTagTracker.egg-info/requires.txt
+AprilTagTracker.egg-info/top_level.txt

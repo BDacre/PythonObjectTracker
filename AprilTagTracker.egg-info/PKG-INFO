@@ -1,0 +1,13 @@
+Metadata-Version: 2.4
+Name: AprilTagTracker
+Version: 0.1.0
+Summary: A package for AprilTag detection and tracking
+Author: Bailey Dacre
+Requires-Python: >=3.6
+Requires-Dist: opencv-python>=4.5.0
+Requires-Dist: pupil-apriltags>=1.0.0
+Requires-Dist: numpy>=1.19.0
+Dynamic: author
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary
