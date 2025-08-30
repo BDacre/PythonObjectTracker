@@ -4,7 +4,7 @@ import numpy as np
 import time
 import multiprocessing
 from typing import List
-from AprilTagTracker.AprilTagTracker import AprilTagTracker
+from AprilTags.AprilTagTracker import AprilTagTracker
 from CameraControl import CameraControl
 from Detector import Detector
 
@@ -52,7 +52,7 @@ Parameters:
 """
 
 class AprilTagDetector(Detector):
-    def __init__(self, cam: CameraControl, shared_list, tag_families: str = "tag16h5", 
+    def __init__(self, cam: CameraControl, shared_list=None, tag_families: str = "tag16h5", 
                  tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True) -> None:
 
         self.cam: CameraControl = cam
@@ -73,7 +73,7 @@ class AprilTagDetector(Detector):
         self._tracked_ids: List[int] = []
         self._active_tags: List[pat.Detection] = []
 
-        self._shared_list = shared_list
+        self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
         self._tag_size = tag_size #meters
         self._estimate_tag_pose = estimate_tag_pose
