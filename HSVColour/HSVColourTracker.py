@@ -39,3 +39,18 @@ class HSVColourTracker(Tracker):
 
         else:
             return False
+    
+    @property
+    def center(self):
+        """Get the center point from the detection."""
+        return self.detection.center if self.detection else None
+    
+    @property
+    def centre(self):
+        """Get the centre point from the detection (alias for center)."""
+        return self.detection.centre if self.detection else None
+    
+    @property
+    def bounding_box(self):
+        """Get the bounding box from the detection."""
+        return self.detection.bounding_box if self.detection else None

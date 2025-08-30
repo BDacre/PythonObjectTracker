@@ -24,6 +24,9 @@ AREA_DETECTED_OBJECT = 600
 
 SHOW_MASKED_IMAGE = True
 
+RADIUS_TRACKING = True
+RADIUS_THRESHOLD = 100
+
 LIST = []
 
 cam = CameraControl(CAMERA_INDEX, CAMERA_CALIBRATION_DIR)
@@ -31,7 +34,8 @@ cam.calibrate_camera(CAMERA_CALIBRATION_DIR)
 #cam.set_camera_exposure_time(CAMERA_EXPOSURE)
 detector = HSVColourDetector(cam, COLOUR, COLOUR_DICT, LIST, AREA_DETECTED_OBJECT)
 detector.show_masked_image(SHOW_MASKED_IMAGE)
-print(f"SHOW_MASKED_IMAGE: {detector._show_masked_image}")
+if RADIUS_TRACKING:
+    detector.tracking_method_radius(RADIUS_THRESHOLD)
 
 
 looping = True

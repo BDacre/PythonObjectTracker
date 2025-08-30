@@ -41,7 +41,9 @@ class HSVColourDetector(Detector):
         self._active_objects: list[ColourDetection] = []
         self._show_masked_image = False
 
+        self._frame_to_frame_tracking_method = "iou"
         self._iou_threshold = 0.1
+        self._radius_threshold = 50
 
     def detect(self) -> None:
         # now = time.perf_counter()
@@ -225,35 +227,67 @@ class HSVColourDetector(Detector):
                 detection.id = str(uuid.uuid4())
             return detections
         
+        if(len(detections) == 0):
+            return detections
+        
         # Track which previous detections have been matched
         matched_previous = set()
-        
-        # For each current detection, find best match from previous frame
-        for detection in detections:
-            best_iou = 0
-            best_match_id = None
-            
-            current_bbox = self._convert_bbox_format(detection.bounding_box)
-            
-            for i, prev_detection in enumerate(previous_detections):
-                if i in matched_previous:
-                    continue
-                    
-                prev_bbox = self._convert_bbox_format(prev_detection.detection.bounding_box)
-                iou = self._bounding_box_iou(current_bbox, prev_bbox)
+        if self._frame_to_frame_tracking_method == "iou":
+            # For each current detection, find best match from previous frame
+            for detection in detections:
+                best_iou = 0
+                best_match_id = None
+                best_match_index = None
                 
-                if iou > best_iou and iou >= iou_threshold:
-                    best_iou = iou
-                    best_match_id = prev_detection.id
-                    best_match_index = i
-            
-            # Assign ID based on match result
-            if best_match_id is not None:
-                detection.id = best_match_id
-                matched_previous.add(best_match_index)
-            else:
-                # No good match found, assign new ID
-                detection.id = str(uuid.uuid4())
+                current_bbox = self._convert_bbox_format(detection.bounding_box)
+                
+                for i, prev_detection in enumerate(previous_detections):
+                    if i in matched_previous:
+                        continue
+                        
+                    prev_bbox = self._convert_bbox_format(prev_detection.detection.bounding_box)
+                    iou = self._bounding_box_iou(current_bbox, prev_bbox)
+                    
+                    if iou > best_iou and iou >= iou_threshold:
+                        best_iou = iou
+                        best_match_id = prev_detection.detection.id
+                        best_match_index = i
+                
+                # Assign ID based on match result
+                if best_match_id is not None:
+                    detection.id = best_match_id
+                    matched_previous.add(best_match_index)
+                else:
+                    # No good match found, assign new ID
+                    detection.id = str(uuid.uuid4())
+
+        elif self._frame_to_frame_tracking_method == "radius":
+            # For each current detection, find best match from previous frame
+            for detection in detections:
+                best_distance = float('inf')
+                best_match_id = None
+                best_match_index = None
+
+                for i, prev_detection in enumerate(previous_detections):
+                    if i in matched_previous:
+                        continue
+                        
+                    current_distance = np.linalg.norm(np.array(detection.centre) - np.array(prev_detection.detection.centre))
+                    if current_distance < best_distance and current_distance < self._radius_threshold:
+                        best_distance = current_distance
+                        best_match_id = prev_detection.detection.id
+                        best_match_index = i
+                
+                # Assign ID based on match result
+                if best_match_id is not None:
+                    detection.id = best_match_id
+                    matched_previous.add(best_match_index)
+                else:
+                    # No good match found, assign new ID
+                    detection.id = str(uuid.uuid4())
+
+        else:
+            raise ValueError(f"Invalid frame to frame tracking method: {self._frame_to_frame_tracking_method}")
         
         return detections
 
@@ -282,3 +316,10 @@ class HSVColourDetector(Detector):
     def show_masked_image(self, show_masked_image:bool = True):
         self._show_masked_image = show_masked_image
 
+    def tracking_method_iou(self, iou_threshold:float = 0.1):
+        self._frame_to_frame_tracking_method = "iou"
+        self._iou_threshold = iou_threshold
+
+    def tracking_method_radius(self, radius_threshold:int = 50):
+        self._frame_to_frame_tracking_method = "radius"
+        self._radius_threshold = radius_threshold
