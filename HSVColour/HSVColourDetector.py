@@ -13,6 +13,72 @@ import uuid
 import numpy as np
 import cv2
 
+"""
+HSVColourDetector is a class for detecting and tracking colored objects in video frames using HSV color space.
+It provides functionality to filter objects by color, track them frame-to-frame, and manage detected objects.
+
+Attributes:
+    cam (CameraControl): The camera control object used to read frames and get camera parameters.
+    _cam_principal_point (tuple): The camera's principal point coordinates (cx, cy).
+    _cam_focal_length (tuple): The camera's focal lengths (fx, fy).
+    _camera_intrinsics (list): Camera intrinsic parameters [fx, fy, cx, cy].
+    _colour (str): The color to detect (e.g., "BLUE", "RED", "GREEN").
+    _colour_dict (dict): Dictionary mapping color names to HSV threshold ranges.
+    _area_detected_object (int): Minimum area threshold for detected objects.
+    _region_mask (np.ndarray): Optional region mask to limit detection area.
+    _shared_list (list): Shared list for inter-process communication.
+    _tracked_objects (list[HSVColourTracker]): List of currently tracked objects.
+    _tracked_ids (list[int]): List of IDs of currently tracked objects.
+    _active_objects (list[HSVColourTracker]): List of active objects being tracked.
+    _show_masked_image (bool): Whether to display the masked image for debugging.
+    _frame_to_frame_tracking_method (str): Tracking method ("iou" or "radius").
+    _iou_threshold (float): IoU threshold for object matching.
+    _radius_threshold (int): Distance threshold for radius-based tracking.
+
+Methods:
+    __init__(cam, colour_to_detect, colour_dict, shared_list, area_detected_object, region_mask):
+        Initializes the HSVColourDetector with camera, color settings, and tracking parameters.
+    detect() -> None:
+        Processes the current frame to detect and track colored objects.
+    get_active_objects() -> list[ColourDetection]:
+        Returns the list of currently active tracked objects.
+    set_colour(colour_to_detect):
+        Sets the color to detect from the predefined color dictionary.
+        
+    show_masked_image(show_masked_image):
+        Enables or disables display of the masked image for debugging.
+    tracking_method_iou(iou_threshold):
+        Sets the tracking method to IoU-based with specified threshold.
+    tracking_method_radius(radius_threshold):
+        Sets the tracking method to radius-based with specified threshold.
+    _detect_coloured_object(frame, hsv_threshold, area_threshold, region_mask):
+        Detects colored objects in a frame using HSV thresholding.
+    _mask_frame(frame, hsv_threshold, region_mask):
+        Creates a binary mask for the specified color in HSV space.
+    _get_hsv_threshold(colour_to_detect):
+        Retrieves HSV threshold ranges for the specified color.
+    _assign_ids(detections, previous_detections, iou_threshold):
+        Assigns consistent IDs to detections across frames using tracking.
+    _convert_bbox_format(bbox):
+        Converts bounding box format from (x, y, w, h) to (left, top, right, bottom).
+    _bounding_box_iou(bbox_a, bbox_b):
+        Calculates Intersection over Union (IoU) between two bounding boxes.
+
+Parameters:
+    cam (CameraControl): 
+        The camera control object for reading frames and accessing camera parameters.
+    colour_to_detect (str, optional): 
+        The color to detect. Must be a key in colour_dict. If None, no specific color is set.
+    colour_dict (dict, optional): 
+        Dictionary mapping color names to HSV threshold ranges. Uses default colors if None.
+        Format: {"COLOR_NAME": [[(h_min, s_min, v_min), (h_max, s_max, v_max)], ...]}
+    shared_list (list, optional): 
+        A shared list for inter-process communication to store active objects. Creates local list if None.
+    area_detected_object (int, optional): 
+        Minimum area threshold for object detection in pixels. Default is 600.
+    region_mask (np.ndarray, optional): 
+        Binary mask to limit detection to specific regions. If None, entire frame is used.
+"""
 class HSVColourDetector(Detector):
     def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list=None, 
                  area_detected_object: int = 600, region_mask:np.ndarray=None):
@@ -39,11 +105,16 @@ class HSVColourDetector(Detector):
         self._tracked_objects: list[ColourDetection] = []
         self._tracked_ids: list[int] = []
         self._active_objects: list[ColourDetection] = []
+
+        self._estimate_object_position = False
+        self._homography_matrix = None
+        
         self._show_masked_image = False
 
         self._frame_to_frame_tracking_method = "iou"
         self._iou_threshold = 0.1
         self._radius_threshold = 50
+
 
     def detect(self) -> None:
         # now = time.perf_counter()
@@ -64,19 +135,15 @@ class HSVColourDetector(Detector):
 
         detections = self._detect_coloured_object(frame, hsv_threshold, self._area_detected_object, 
                                                   region_mask=self._region_mask)
-
-        # for detection in detections:
-        #     x, y, w, h = detection.bounding_box
-        #     top_left = (int(x), int(y))
-        #     bottom_right = (int(x + w), int(y + h))
-        #     cv2.rectangle(frame, top_left, bottom_right, (0, 255, 0), 2)
-
-        # cv2.imshow('DEBUG BOUNDING BOX', frame)
         
+        if self._estimate_object_position:
+            detections = self._estimate_object_position(detections, self._object_height)
+
         # Assign IDs based on previously active objects
         detections = self._assign_ids(detections, self._tracked_objects, self._iou_threshold)
 
-
+        if self._estimate_object_position:
+            detections = self._estimate_object_position(detections, self._object_height)
 
         #Check Objects that were previously tracked and update them if they are still present
         for tracked_object in self._tracked_objects:
@@ -150,6 +217,7 @@ class HSVColourDetector(Detector):
         #print(f"calculateObjectCenterFromImage - Object Center: {coordinates[0][0], coordinates[0][1]}")
         return return_detections
     
+
     def _mask_frame(self, frame: np.ndarray, hsv_threshold:list[tuple[int, int, int]], 
                    region_mask:np.ndarray=None) -> np.ndarray:
         
@@ -199,8 +267,10 @@ class HSVColourDetector(Detector):
     def get_active_objects(self) -> list[ColourDetection]:
         return self._active_objects
 
+
     def set_colour(self, colour_to_detect:str):
         self._colour = colour_to_detect
+
 
     def _get_hsv_threshold(self, colour_to_detect:str):
         colour_to_detect = colour_to_detect.upper()
@@ -208,6 +278,7 @@ class HSVColourDetector(Detector):
             print(f"Colour {colour_to_detect} not found in colour dict")
             return None
         return self._colour_dict[colour_to_detect]
+
 
     def _assign_ids(self, detections: list[ColourDetection], previous_detections: list[ColourDetection], iou_threshold: float = 0.3):
         """
@@ -291,10 +362,11 @@ class HSVColourDetector(Detector):
         
         return detections
 
-    # Convert cv2.boundingRect format (x, y, w, h) to (left, top, right, bottom)
+
     def _convert_bbox_format(self, bbox):
         x, y, w, h = bbox
         return (x, y, x + w, y + h)
+    
 
     def _bounding_box_iou(self, bbox_a: tuple[int, int, int, int], bbox_b: tuple[int, int, int, int]):
         '''
@@ -313,13 +385,21 @@ class HSVColourDetector(Detector):
     
         return float(intersection_area) / union_area
     
+
     def show_masked_image(self, show_masked_image:bool = True):
         self._show_masked_image = show_masked_image
+
 
     def tracking_method_iou(self, iou_threshold:float = 0.1):
         self._frame_to_frame_tracking_method = "iou"
         self._iou_threshold = iou_threshold
 
+
     def tracking_method_radius(self, radius_threshold:int = 50):
         self._frame_to_frame_tracking_method = "radius"
         self._radius_threshold = radius_threshold
+
+    def estimate_object_position(self, estimate_object_position:bool = True):
+        if(self._homography_matrix is None):
+            raise ValueError("Homography matrix is not set. Please set the homography matrix first.")
+        self._estimate_object_position = estimate_object_position

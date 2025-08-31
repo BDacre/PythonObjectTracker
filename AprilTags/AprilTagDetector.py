@@ -4,7 +4,7 @@ import numpy as np
 import time
 import multiprocessing
 from typing import List
-from AprilTags.AprilTagTracker import AprilTagTracker
+from .AprilTagTracker import AprilTagTracker
 from CameraControl import CameraControl
 from Detector import Detector
 
