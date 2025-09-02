@@ -1,15 +1,16 @@
-class ColourDetection:
+from Detection import Detection
+
+class HSVColourDetection(Detection):
 
     """Detection object for HSV colour detection
     """
 
     def __init__(self):
+        self.detection_type = "HSVCOLOUR"
         self.colour: str = None
         "The colour of the object."
         self.center = None
         "The center of the detection in image pixel coordinates."
-        self.centre = None  # Alias for compatibility
-        "The centre of the detection in image pixel coordinates."
         self.area = None
         "The area of the detection in image pixel coordinates."
         self.bounding_box = None

@@ -6,7 +6,9 @@ import os
 
 
 
-TAG_FAMILY = "tag16h5"
+TAG_FAMILY = "tag36h11"
+TAG_SIZE = 0.07
+
 EXIT_KEY = ord('q')
 
 CAMERA_INDEX = 1
@@ -18,7 +20,7 @@ LIST = []
 cam = CameraControl(CAMERA_INDEX, CAMERA_CALIBRATION_DIR)
 cam.calibrate_camera(CAMERA_CALIBRATION_DIR)
 #cam.set_camera_exposure_time(CAMERA_EXPOSURE)
-detector = AprilTagDetector(cam, LIST, tag_families=TAG_FAMILY)
+detector = AprilTagDetector(cam, LIST, tag_families=TAG_FAMILY, tag_size=TAG_SIZE)
 
 
 looping = True

@@ -1,17 +1,17 @@
-import sys
-import os
-sys.path.append(os.path.dirname(os.path.dirname(__file__)))
+import os.path
+import cv2
+import numpy as np
 
 from Tracker import Tracker
-from .ColourDetection import ColourDetection
+from .ColourDetection import HSVColourDetection
 
 
 class HSVColourTracker(Tracker):
     MAX_APPEARANCES = 5
 
-    def __init__(self, detection) -> None:
+    def __init__(self, detection: HSVColourDetection) -> None:
 
-        self.detection: ColourDetection = detection
+        self.detection: HSVColourDetection = detection
         self.active = False
         self.appearances = 1
         self.threshold = 3
@@ -32,7 +32,7 @@ class HSVColourTracker(Tracker):
         if not found:
             self.appearances -= 1
 
-    def compare(self, new_detection: ColourDetection):
+    def compare(self, new_detection: HSVColourDetection):
         # Check if the detection has the same ID
         if self.detection.id == new_detection.id:
             return True

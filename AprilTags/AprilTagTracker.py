@@ -1,13 +1,14 @@
 import pupil_apriltags
 from Tracker import Tracker
+from .AprilTagDetection import AprilTagDetection
 
 
 class AprilTagTracker(Tracker):
     MAX_APPEARANCES = 5
 
-    def __init__(self, detection) -> None:
+    def __init__(self, detection: AprilTagDetection) -> None:
 
-        self.detection: pupil_apriltags.Detection = detection
+        self.detection: AprilTagDetection = detection
         self.tolerance = 50
         self.active = False
         self.appearances = 1
@@ -28,7 +29,7 @@ class AprilTagTracker(Tracker):
         if not found:
             self.appearances -= 1
 
-    def compare(self, new_tag: pupil_apriltags.Detection):
+    def compare(self, new_tag: AprilTagDetection):
         # Check if the tag has the same ID
         if self.detection.tag_id == new_tag.tag_id:
             return True

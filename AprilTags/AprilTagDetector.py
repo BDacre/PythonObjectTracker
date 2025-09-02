@@ -7,6 +7,8 @@ from typing import List
 from .AprilTagTracker import AprilTagTracker
 from CameraControl import CameraControl
 from Detector import Detector
+from Detection import Detection
+from .AprilTagDetection import AprilTagDetection
 
 """
 AprilTagDetector is a class for detecting and tracking AprilTags in video frames. 
@@ -41,7 +43,12 @@ Parameters:
         The video capture object used to read frames from the camera.
     shared_list (multiprocessing.Manager().list): 
         A shared list for inter-process communication to store active tags.
+    max_tag_id (int): 
+        The maximum ID of the AprilTags to detect. Helps to reduce false positives for unknown tags.
+    tag_families (str): 
+        The family of AprilTags to detect.
     camera_intrinsics (List[float]): 
+        The camera intrinsic parameters [fx, fy, cx, cy].
         A list containing the camera intrinsic parameters [fx, fy, cx, cy].
         - fx: Focal length in the x direction (in pixels).
         - fy: Focal length in the y direction (in pixels).
@@ -52,7 +59,7 @@ Parameters:
 """
 
 class AprilTagDetector(Detector):
-    def __init__(self, cam: CameraControl, shared_list=None, tag_families: str = "tag16h5", 
+    def __init__(self, cam: CameraControl, shared_list:List[Detection] = None, tag_families: str = "tag16h5", 
                  tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True) -> None:
 
         self.cam: CameraControl = cam
@@ -69,9 +76,9 @@ class AprilTagDetector(Detector):
             decode_sharpening=0.25,
             debug=0)
 
-        self._tracked_tags: List[pat.Detection] = []
+        self._tracked_tags: List[AprilTagDetection] = []
         self._tracked_ids: List[int] = []
-        self._active_tags: List[pat.Detection] = []
+        self._active_tags: List[AprilTagDetection] = []
 
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
@@ -94,7 +101,8 @@ class AprilTagDetector(Detector):
 
         processed_image = self._preprocess_image(frame)
 
-        unfiltered_tags = self._detector.detect(processed_image, estimate_tag_pose=self._estimate_tag_pose, camera_params=(self._camera_intrinsics), tag_size=(self._tag_size))
+        unfiltered_pat_tags = self._detector.detect(processed_image, estimate_tag_pose=self._estimate_tag_pose, camera_params=(self._camera_intrinsics), tag_size=(self._tag_size))
+        unfiltered_tags = [AprilTagDetection().from_pupil_apriltags_detection(tag) for tag in unfiltered_pat_tags] #convert to AprilTagDetection class for cross compatibility with other detection classes
 
         #determine what detected tags to keep
         new_tags = list(filter(self._filter_tag, unfiltered_tags))
@@ -131,7 +139,7 @@ class AprilTagDetector(Detector):
 
         self._shared_list.append(self._active_tags) 
 
-    def get_active_tags(self) -> List[pat.Detection]:
+    def get_active_tags(self) -> List[AprilTagDetection]:
         return self._active_tags
 
     def _verify_affine_homography(self, tag):

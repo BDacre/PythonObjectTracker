@@ -6,8 +6,9 @@ sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 from CameraControl import CameraControl
 # from .Homeography import calculate_homography, pixel_to_real_world  # Not used
 from Detector import Detector
+from Detection import Detection
 from Tracker import Tracker
-from .ColourDetection import ColourDetection
+from .ColourDetection import HSVColourDetection
 from .HSVColourTracker import HSVColourTracker
 import uuid
 import numpy as np
@@ -80,7 +81,7 @@ Parameters:
         Binary mask to limit detection to specific regions. If None, entire frame is used.
 """
 class HSVColourDetector(Detector):
-    def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list=None, 
+    def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list:list[Detection]=None, 
                  area_detected_object: int = 600, region_mask:np.ndarray=None):
 
 
@@ -102,9 +103,9 @@ class HSVColourDetector(Detector):
 
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
-        self._tracked_objects: list[ColourDetection] = []
+        self._tracked_objects: list[HSVColourDetection] = []
         self._tracked_ids: list[int] = []
-        self._active_objects: list[ColourDetection] = []
+        self._active_objects: list[HSVColourDetection] = []
 
         self._estimate_object_position = False
         self._homography_matrix = None
@@ -196,7 +197,7 @@ class HSVColourDetector(Detector):
             if area < area_detected_object:
                 continue
 
-            detection = ColourDetection()
+            detection = HSVColourDetection()
             detection.colour = self._colour
             detection.area = area
 
@@ -264,7 +265,7 @@ class HSVColourDetector(Detector):
         return final
 
 
-    def get_active_objects(self) -> list[ColourDetection]:
+    def get_active_objects(self) -> list[HSVColourDetection]:
         return self._active_objects
 
 
@@ -280,7 +281,7 @@ class HSVColourDetector(Detector):
         return self._colour_dict[colour_to_detect]
 
 
-    def _assign_ids(self, detections: list[ColourDetection], previous_detections: list[ColourDetection], iou_threshold: float = 0.3):
+    def _assign_ids(self, detections: list[HSVColourDetection], previous_detections: list[HSVColourDetection], iou_threshold: float = 0.3):
         """
         Assign IDs to detections based on bounding box overlap with previous detections.
         
