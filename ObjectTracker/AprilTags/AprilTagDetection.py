@@ -1,4 +1,4 @@
-from Detection import Detection
+from ObjectTracker.Detection import Detection
 import pupil_apriltags
 
 class AprilTagDetection(Detection):

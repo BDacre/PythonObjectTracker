@@ -1,6 +1,6 @@
-from HSVColour.HSVColourDetector import HSVColourDetector
-from CameraControl import CameraControl
-from Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR, BOUNDING_BOX_COLOR, plotBoundingBox
+from ObjectTracker.HSVColour.HSVColourDetector import HSVColourDetector
+from ObjectTracker.CameraControl import CameraControl
+from ObjectTracker.Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR, BOUNDING_BOX_COLOR, plotBoundingBox
 import cv2
 import os
 

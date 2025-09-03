@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-import CameraControl as cam
+import ObjectTracker.CameraControl as cam
 import numpy as np
 import cv2
 

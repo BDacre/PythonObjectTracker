@@ -1,10 +1,9 @@
 from setuptools import setup, find_packages
 
 setup(
-    name="ObjectTracker",  # Changed to match directory name
+    name="ObjectTracker",
     version="0.1.0",
-    packages=find_packages(include=['AprilTags', 'AprilTags.*', 'HSVColour', 'HSVColour.*', 'HelperMethods', 'HelperMethods.*', 'Calibration', 'Calibration.*']),
-    py_modules=['Tracker', 'CameraControl', 'Detector', 'Visualization', 'Detection'],
+    packages=find_packages(),  # This will find all packages under ObjectTracker/
     install_requires=[
         'opencv-python>=4.5.0',
         'pupil-apriltags>=1.0.0',

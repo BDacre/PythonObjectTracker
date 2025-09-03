@@ -5,9 +5,9 @@ import time
 import multiprocessing
 from typing import List
 from .AprilTagTracker import AprilTagTracker
-from CameraControl import CameraControl
-from Detector import Detector
-from Detection import Detection
+from ObjectTracker.CameraControl import CameraControl
+from ObjectTracker.Detector import Detector
+from ObjectTracker.Detection import Detection
 from .AprilTagDetection import AprilTagDetection
 
 """

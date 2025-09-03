@@ -3,11 +3,11 @@ import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
-from CameraControl import CameraControl
+from ObjectTracker.CameraControl import CameraControl
 # from .Homeography import calculate_homography, pixel_to_real_world  # Not used
-from Detector import Detector
-from Detection import Detection
-from Tracker import Tracker
+from ObjectTracker.Detector import Detector
+from ObjectTracker.Detection import Detection
+from ObjectTracker.Tracker import Tracker
 from .ColourDetection import HSVColourDetection
 from .HSVColourTracker import HSVColourTracker
 import uuid

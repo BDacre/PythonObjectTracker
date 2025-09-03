@@ -1,5 +1,5 @@
 import pupil_apriltags
-from Tracker import Tracker
+from ObjectTracker.Tracker import Tracker
 from .AprilTagDetection import AprilTagDetection
 
 

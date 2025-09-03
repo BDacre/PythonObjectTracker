@@ -1,6 +1,6 @@
-from AprilTags.AprilTagDetector import AprilTagDetector
-from CameraControl import CameraControl
-from Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR
+from ObjectTracker.AprilTags.AprilTagDetector import AprilTagDetector
+from ObjectTracker.CameraControl import CameraControl
+from ObjectTracker.Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR
 import cv2
 import os
 
