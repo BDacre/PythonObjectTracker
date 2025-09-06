@@ -54,27 +54,45 @@ Parameters:
         - fy: Focal length in the y direction (in pixels).
         - cx: Principal point x-coordinate (in pixels).
         - cy: Principal point y-coordinate (in pixels).
+    detector_params (dict): 
+        The parameters for the detector.
+        - quad_decimate: The decimation factor for the quad.
+        - quad_sigma: The sigma for the quad.
+        - refine_edges: The edge refinement factor.
+        - decode_sharpening: The sharpening factor for the decoder.
+        - debug: The debug flag.
     tag_size (float): 
         The physical size of the AprilTag in meters.
 """
 
 class AprilTagDetector(Detector):
     def __init__(self, cam: CameraControl, shared_list:List[Detection] = None, tag_families: str = "tag16h5", 
-                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True) -> None:
+                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True, detector_params: dict = None) -> None:
 
         self.cam: CameraControl = cam
         self._cam_principal_point = cam.get_principal_point()
         self._cam_focal_length = cam.get_focal_length()
         self._camera_intrinsics = [self._cam_focal_length[0], self._cam_focal_length[1], self._cam_principal_point[0], self._cam_principal_point[1]]
 
+        DEFAULT_DETECTOR_PARAMS = {
+            "quad_decimate": 2.0,
+            "quad_sigma": 0.0,
+            "refine_edges": 1,
+            "decode_sharpening": 0.25,
+            "debug": 0
+        }
+
+        # Merge defaults with user params (user params take precedence)
+        detector_params = {**DEFAULT_DETECTOR_PARAMS, **(detector_params or {})}
+
         self._detector = pat.Detector(
             families=tag_families,
             nthreads=1,
-            quad_decimate=2.0,
-            quad_sigma=1.0,
-            refine_edges=1,
-            decode_sharpening=0.25,
-            debug=0)
+            quad_decimate=detector_params["quad_decimate"],
+            quad_sigma=detector_params["quad_sigma"],
+            refine_edges=detector_params["refine_edges"],
+            decode_sharpening=detector_params["decode_sharpening"],
+            debug=detector_params["debug"])
 
         self._tracked_tags: List[AprilTagDetection] = []
         self._tracked_ids: List[int] = []

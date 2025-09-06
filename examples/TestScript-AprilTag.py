@@ -20,8 +20,16 @@ LIST = []
 cam = CameraControl(CAMERA_INDEX, CAMERA_CALIBRATION_DIR)
 cam.calibrate_camera(CAMERA_CALIBRATION_DIR)
 #cam.set_camera_exposure_time(CAMERA_EXPOSURE)
-detector = AprilTagDetector(cam, LIST, tag_families=TAG_FAMILY, tag_size=TAG_SIZE)
 
+DETECTOR_PARAMS = {
+    "quad_decimate": 2.0,
+    "quad_sigma": 0.0,
+    "refine_edges": 1,
+    "decode_sharpening": 0.5,
+    "debug": 0
+}
+
+detector = AprilTagDetector(cam, LIST, tag_families=TAG_FAMILY, tag_size=TAG_SIZE, detector_params=DETECTOR_PARAMS)
 
 looping = True
 
