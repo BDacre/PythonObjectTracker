@@ -51,6 +51,13 @@ class AprilTagDetection(Detection):
         self.pose_err = None
         """ Object-space error of the estimation."""
 
+        self.pose_R = None
+        """ Rotation matrix of the pose estimate."""
+        self.pose_t = None
+        """ Translation of the pose estimate."""
+        self.pose_err = None
+        """ Object-space error of the estimation."""
+
     def __str__(self):
         return (
             "Detection object:"
@@ -84,4 +91,11 @@ class AprilTagDetection(Detection):
         self.homography = detection.homography
         self.center = detection.center
         self.corners = detection.corners
+        
+        #Add the pose information from the pupil_apriltags detection if it exists
+        if hasattr(detection, 'pose_R') and detection.pose_R is not None:
+            self.pose_R = detection.pose_R
+            self.pose_t = detection.pose_t
+            self.pose_err = detection.pose_err
+        
         return self

@@ -1,0 +1,62 @@
+import numpy as np
+
+#Physical locations of the tiles and the markers
+
+TILE_SPACERS = 0.1 #100mm
+TILE_EDGE_TO_CENTER = 0.0805 #80.5mm
+MARKER_OFFSET = (0.083,0.005, 0.049) #83mm, 5mm, 49mm. Distance from the tile corner to the centre of the markers
+
+REGION_LOCATIONS = {
+    "TILE_NW": [-(TILE_SPACERS/2 +2*TILE_EDGE_TO_CENTER), #x_min
+        -(TILE_SPACERS/2), #x_max
+        (TILE_SPACERS/2), #y_min
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER)], #y_max
+    "TILE_NE": [(TILE_SPACERS/2), 
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        (TILE_SPACERS/2), 
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER)],
+    "TILE_SW": [-(TILE_SPACERS/2 +2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2),
+        -(TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2)],
+    "TILE_SE": [(TILE_SPACERS/2), 
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2)],
+    "INTER_TILE_N": [-(TILE_SPACERS/2), 
+        (TILE_SPACERS/2),
+        (TILE_SPACERS/2), 
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER)],
+    "INTER_TILE_W": [-(TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER), 
+        -(TILE_SPACERS/2),
+        -(TILE_SPACERS/2), 
+        (TILE_SPACERS/2)],
+    "INTER_TILE_E": [(TILE_SPACERS/2), 
+        (TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2), 
+        (TILE_SPACERS/2)],
+    "INTER_TILE_S": [-(TILE_SPACERS/2),
+        (TILE_SPACERS/2),
+        -(TILE_SPACERS/2 + 2*TILE_EDGE_TO_CENTER),
+        -(TILE_SPACERS/2)],
+    "CENTRE": [-(TILE_SPACERS/2),
+        (TILE_SPACERS/2),
+        -(TILE_SPACERS/2),
+        (TILE_SPACERS/2)],
+}
+
+FIXED_TAGS = [0,1,2,3]
+FIXED_TAGS_REAL_WORLD_POSITIONS = {
+    0: np.array([-((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[0]), 
+    ((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[1]), 
+    MARKER_OFFSET[2]]),
+    1: np.array([((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[0]), 
+    ((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[1]), 
+    MARKER_OFFSET[2]]),
+    2: np.array([-((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[0]), 
+    -((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[1]), 
+    MARKER_OFFSET[2]]),
+    3: np.array([((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[0]), 
+    -((TILE_SPACERS/2) + 2*TILE_EDGE_TO_CENTER + MARKER_OFFSET[1]), 
+    MARKER_OFFSET[2]]),
+}

@@ -9,6 +9,8 @@ from ObjectTracker.CameraControl import CameraControl
 from ObjectTracker.Detector import Detector
 from ObjectTracker.Detection import Detection
 from .AprilTagDetection import AprilTagDetection
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
 
 """
 AprilTagDetector is a class for detecting and tracking AprilTags in video frames. 
@@ -160,6 +162,74 @@ class AprilTagDetector(Detector):
     def get_active_tags(self) -> List[AprilTagDetection]:
         return self._active_tags
 
+    def get_tag_world_position(self, tag: AprilTagDetection) -> tuple:
+        """
+        Get the world position of a tag relative to the camera coordinate system.
+        Returns (x, y, z) in meters.
+        """
+        if tag.pose_t is not None:
+            return tuple(tag.pose_t.flatten())
+        return None
+
+    def transform_to_world_coordinate_system(self, tag: AprilTagDetection, 
+                                           reference_tags: dict, 
+                                           reference_positions: dict) -> tuple:
+        """
+        Transform tag position to a world coordinate system using reference tags.
+        
+        Args:
+            tag: The target tag to get world position for
+            reference_tags: Dict of {tag_id: AprilTagDetection} for reference tags
+            reference_positions: Dict of {tag_id: (x, y, z)} known world positions
+        
+        Returns:
+            (x, y, z) world coordinates in meters
+        """
+        if len(reference_tags) < 3:
+            raise ValueError("Need at least 3 reference tags for coordinate transformation")
+        
+        # Get camera positions of reference tags
+        camera_positions = []
+        world_positions = []
+        
+        for tag_id, ref_tag in reference_tags.items():
+            if ref_tag.pose_t is not None and tag_id in reference_positions:
+                camera_positions.append(ref_tag.pose_t.flatten())
+                world_positions.append(reference_positions[tag_id])
+        
+        if len(camera_positions) < 3:
+            raise ValueError("Not enough reference tags with valid pose estimates")
+        
+        camera_positions = np.array(camera_positions)
+        world_positions = np.array(world_positions)
+        
+        # Calculate transformation matrix using least squares
+        # This assumes similarity transformation (rotation, translation, scale)
+        from scipy.spatial.transform import Rotation
+        from scipy.optimize import least_squares
+        
+        
+        # Initial guess
+        initial_params = np.array([0, 0, 0, 0, 0, 0, 1])
+        
+        result = least_squares(self._transform_error, initial_params, 
+                              args=(camera_positions, world_positions))
+        
+        if result.success:
+            params = result.x
+            translation = params[:3]
+            rotation_vec = params[3:6]
+            scale = params[6]
+            
+            # Transform target tag position
+            if tag.pose_t is not None:
+                rotation = Rotation.from_rotvec(rotation_vec)
+                target_camera_pos = tag.pose_t.flatten()
+                world_pos = scale * rotation.apply(target_camera_pos) + translation
+                return tuple(world_pos)
+        
+        return None
+
     def _verify_affine_homography(self, tag):
         AFFINE_THRESHOLD = (0.1, 0.1, 0.1)
 
@@ -217,3 +287,14 @@ class AprilTagDetector(Detector):
         # equalized = clahe.apply(filtered)
         
         # return equalized
+
+    def _transform_error(self, params, camera_pts, world_pts):
+        # params: [tx, ty, tz, rx, ry, rz, scale]
+        translation = params[:3]
+        rotation_vec = params[3:6]
+        scale = params[6]
+        
+        rotation = Rotation.from_rotvec(rotation_vec)
+        transformed = scale * rotation.apply(camera_pts) + translation
+        
+        return (transformed - world_pts).flatten()

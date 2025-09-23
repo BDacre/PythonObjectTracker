@@ -8,6 +8,7 @@ setup(
         'opencv-python>=4.5.0',
         'pupil-apriltags>=1.0.0',
         'numpy>=1.19.0',
+        'scipy>=1.6.0',
     ],
     author="Bailey Dacre",
     description="A package for Object detection and tracking",

@@ -31,6 +31,10 @@ from .HSVColour import (
     HSVColourDetection
 )
 
+from .Regions import (
+    Region
+)
+
 # Version info
 __version__ = "0.1.0"
 __author__ = "Bailey Dacre"
@@ -60,4 +64,7 @@ __all__ = [
     "HSVColourDetector", 
     "HSVColourTracker",
     "HSVColourDetection",
+    
+    # Regions
+    "Region",
 ]
