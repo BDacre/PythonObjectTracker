@@ -82,7 +82,7 @@ Parameters:
 """
 class HSVColourDetector(Detector):
     def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list:list[Detection]=None, 
-                 area_detected_object: int = 600, region_mask:np.ndarray=None):
+                 area_detected_object: int = 600, region_mask:np.ndarray=None, tracker_max_appearances: int = 5, tracker_appearance_threshold: int = 3):
 
 
         self.cam: CameraControl = cam
@@ -106,6 +106,9 @@ class HSVColourDetector(Detector):
         self._tracked_objects: list[HSVColourDetection] = []
         self._tracked_ids: list[int] = []
         self._active_objects: list[HSVColourDetection] = []
+
+        self.tracker_max_appearances = tracker_max_appearances
+        self.tracker_appearance_threshold = tracker_appearance_threshold
 
         self._estimate_object_position = False
         self._homography_matrix = None
@@ -161,7 +164,7 @@ class HSVColourDetector(Detector):
         # Add new tracked objects to the list
         for detection in detections:
             if detection.id not in self._tracked_ids:
-                self._tracked_objects.append(HSVColourTracker(detection))
+                self._tracked_objects.append(HSVColourTracker(detection, self.tracker_max_appearances, self.tracker_appearance_threshold))
                 self._tracked_ids.append(detection.id)
 
         #Remove objects that are no longer tracked

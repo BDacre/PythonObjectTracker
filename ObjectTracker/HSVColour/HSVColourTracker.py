@@ -7,21 +7,21 @@ from .ColourDetection import HSVColourDetection
 
 
 class HSVColourTracker(Tracker):
-    MAX_APPEARANCES = 5
 
-    def __init__(self, detection: HSVColourDetection) -> None:
+    def __init__(self, detection: HSVColourDetection, max_appearances: int = 5, threshold: int = 3) -> None:
 
         self.detection: HSVColourDetection = detection
         self.active = False
         self.appearances = 1
-        self.threshold = 3
+        self.threshold = threshold
+        self.max_appearances = max_appearances
         self.id = detection.id
 
     def update(self, found, new_detection=None):
 
         if found:
             self.detection = new_detection
-            if self.appearances < self.MAX_APPEARANCES:
+            if self.appearances < self.max_appearances:
                 self.appearances += 1
 
             if self.appearances >= self.threshold:

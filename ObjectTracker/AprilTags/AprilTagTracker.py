@@ -4,21 +4,20 @@ from .AprilTagDetection import AprilTagDetection
 
 
 class AprilTagTracker(Tracker):
-    MAX_APPEARANCES = 5
-
-    def __init__(self, detection: AprilTagDetection) -> None:
+    def __init__(self, detection: AprilTagDetection, max_appearances: int = 5, threshold: int = 3) -> None:
 
         self.detection: AprilTagDetection = detection
         self.tolerance = 50
         self.active = False
         self.appearances = 1
         self.threshold = 3
+        self.max_appearances = 5
 
     def update(self, found, new_tag=None):
 
         if found:
             self.detection = new_tag
-            if self.appearances < self.MAX_APPEARANCES:
+            if self.appearances < self.max_appearances:
                 self.appearances += 1
 
             if self.appearances >= self.threshold:

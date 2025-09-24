@@ -69,7 +69,8 @@ Parameters:
 
 class AprilTagDetector(Detector):
     def __init__(self, cam: CameraControl, shared_list:List[Detection] = None, tag_families: str = "tag16h5", 
-                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True, detector_params: dict = None) -> None:
+                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True, detector_params: dict = None, 
+                 tracker_max_appearances: int = 5, tracker_appearance_threshold: int = 3) -> None:
 
         self.cam: CameraControl = cam
         self._cam_principal_point = cam.get_principal_point()
@@ -99,6 +100,9 @@ class AprilTagDetector(Detector):
         self._tracked_tags: List[AprilTagDetection] = []
         self._tracked_ids: List[int] = []
         self._active_tags: List[AprilTagDetection] = []
+
+        self.tracker_max_appearances = tracker_max_appearances
+        self.tracker_appearance_threshold = tracker_appearance_threshold
 
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
@@ -142,7 +146,7 @@ class AprilTagDetector(Detector):
 
         for new_tag in new_tags:
             if new_tag.tag_id not in self._tracked_ids:
-                self._tracked_tags.append(AprilTagTracker(new_tag))
+                self._tracked_tags.append(AprilTagTracker(new_tag, self.tracker_max_appearances, self.tracker_appearance_threshold))
                 self._tracked_ids.append(new_tag.tag_id)
 
         for index, tracked_tag in enumerate(self._tracked_tags):
@@ -205,8 +209,6 @@ class AprilTagDetector(Detector):
         
         # Calculate transformation matrix using least squares
         # This assumes similarity transformation (rotation, translation, scale)
-        from scipy.spatial.transform import Rotation
-        from scipy.optimize import least_squares
         
         
         # Initial guess
