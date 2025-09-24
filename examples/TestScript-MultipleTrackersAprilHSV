@@ -1,0 +1,104 @@
+from ObjectTracker.AprilTags.AprilTagDetector import AprilTagDetector
+from ObjectTracker.HSVColour.HSVColourDetector import HSVColourDetector
+from ObjectTracker.CameraControl import CameraControl
+from ObjectTracker.Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR, BOUNDING_BOX_COLOR, plotBoundingBox
+import cv2
+import os
+from multiprocessing import Manager
+
+TAG_FAMILY = "tag36h11"
+TAG_SIZE = 0.07
+
+EXIT_KEY = ord('q')
+
+CAMERA_INDEX = 1
+CAMERA_CALIBRATION_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "Calibration", "Cameras", "USB8MP02G", "CalibrationCoefficients")
+CAMERA_EXPOSURE = 1/32
+
+COLOUR_DICT = {
+    # Threshold for detecting certain colours in HSV space
+    "BLUE": [[(97, 150, 90), (120, 255, 255)]], #"BLUE": [[(105, 75, 30), (130, 255, 255)]],
+    "RED": [[(0, 115, 120), (5, 255, 255)], [(165, 115, 120), (180, 255, 255)]],
+    "GREEN": [[(36, 25, 25), (70, 255, 255)]],
+    "ORANGE": [[(5, 50, 50), (15, 255, 255)]]
+}
+COLOUR = "RED"
+AREA_DETECTED_OBJECT = 600
+
+SHOW_MASKED_IMAGE = True
+
+RADIUS_TRACKING = True
+RADIUS_THRESHOLD = 100
+
+
+def main():
+    #freeze_support()
+
+    manager = Manager()
+    shared_list = manager.list()  # shared list safe across processes
+
+    cam = CameraControl(CAMERA_INDEX, CAMERA_CALIBRATION_DIR)
+    cam.calibrate_camera(CAMERA_CALIBRATION_DIR)
+    #cam.set_camera_exposure_time(CAMERA_EXPOSURE)
+
+    DETECTOR_PARAMS = {
+        "quad_decimate": 2.0,
+        "quad_sigma": 0.0,
+        "refine_edges": 1,
+        "decode_sharpening": 0.5,
+        "debug": 0
+    }
+
+    april_tag_detector = AprilTagDetector(cam, shared_list, tag_families=TAG_FAMILY, tag_size=TAG_SIZE, detector_params=DETECTOR_PARAMS)
+    hsv_colour_detector = HSVColourDetector(cam, COLOUR, COLOUR_DICT, shared_list, AREA_DETECTED_OBJECT)
+    detectors = [april_tag_detector, hsv_colour_detector]
+
+    looping = True
+    while looping:
+        frame = None
+        for index, detector in enumerate(detectors):
+            detector.detect()
+
+            # after first detect, we should have a frame from the camera
+            if frame is None:
+                frame = detector.cam.frame
+
+            if index == 0:
+                for tag in detector._active_tags:
+                    print("tag_id: %s, center: %s, pose_R: %s, pose_t: %s" % (tag.tag_id, tag.center, tag.pose_R, tag.pose_t))
+
+                    if frame is not None:
+                        frame = plotPoint(frame, tag.center, CENTER_COLOR)
+                        frame = plotText(frame, tag.center, CENTER_COLOR, tag.tag_id)
+
+                        for corner in tag.corners:
+                            frame = plotPoint(frame, corner, CORNER_COLOR)
+
+                        plotPoint(frame, tag.center, colour=(0, 255, 0))
+                        plotText(frame, tag.center, colour=(0, 255, 0), text=f"ID: {tag.tag_id}")
+            elif index == 1:
+                for object in detector._active_objects:
+                    print("id: %s, center: %s" % (object.id, object.center))
+
+                    # Draw center point
+                    frame = plotPoint(frame, object.center, CENTER_COLOR)
+                    #frame = plotText(frame, object.center, CENTER_COLOR, object.id)
+
+                    # Draw bounding box
+                    frame = plotBoundingBox(frame, object.bounding_box, BOUNDING_BOX_COLOR, thickness=2)
+
+        if frame is not None and frame.size > 0:
+            cv2.imshow('Frame', frame)
+        
+        key = cv2.waitKey(100)
+
+        if key == EXIT_KEY:
+            looping = False
+
+    # loop over; clean up and dump the last updated frame for convenience of debugging
+    cv2.destroyAllWindows()
+    cam.close_camera()
+
+
+if __name__ == "__main__":
+    main()

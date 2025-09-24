@@ -5,7 +5,7 @@ import cv2
 import os
 
 
-COLOUR = "BLUE"
+COLOUR = "RED"
 EXIT_KEY = ord('q')
 
 CAMERA_INDEX = 1
@@ -15,7 +15,7 @@ CAMERA_EXPOSURE = 1/32
 COLOUR_DICT = {
     # Threshold for detecting certain colours in HSV space
     "BLUE": [[(97, 150, 90), (120, 255, 255)]], #"BLUE": [[(105, 75, 30), (130, 255, 255)]],
-    "RED": [[(0, 50, 50), (15, 175, 255)], [(165, 50, 50), (180, 175, 255)]],
+    "RED": [[(0, 100, 120), (7, 255, 255)], [(165, 100, 120), (180, 255, 255)]],
     "GREEN": [[(36, 25, 25), (70, 255, 255)]],
     "ORANGE": [[(5, 50, 50), (15, 255, 255)]]
 }
