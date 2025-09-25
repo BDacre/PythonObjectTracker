@@ -20,7 +20,7 @@ EXIT_KEY = ord('q')
 
 CAMERA_INDEX = 1
 CAMERA_CALIBRATION_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "Calibration", "Cameras", "USB8MP02G", "CalibrationCoefficients")
-CAMERA_EXPOSURE = 1/32
+CAMERA_EXPOSURE = 1/16
 
 LIST = []
 

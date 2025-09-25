@@ -36,7 +36,7 @@ class Detector(ABC):
         homography_matrix, _ = cv2.findHomography(np.array(points_initial_ref_frame, dtype=np.float32), np.array(known_points_transformed_ref_frame, dtype=np.float32))
         return homography_matrix
     
-    def homegraphy_transform(self, homography_matrix, point):
+    def homography_transform(self, homography_matrix, point):
         """
         Transform a point using the homography matrix.
 

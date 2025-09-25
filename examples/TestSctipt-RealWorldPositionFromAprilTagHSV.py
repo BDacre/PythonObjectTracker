@@ -46,8 +46,9 @@ COLOUR_DICT = {
 detector = AprilTagDetector(cam, LIST, tag_families=TAG_FAMILY, tag_size=TAG_SIZE, detector_params=DETECTOR_PARAMS)
 hsv_colour_detector = HSVColourDetector(cam, COLOUR, COLOUR_DICT, LIST, AREA_DETECTED_OBJECT)
 
-looping = True
+homography_matrix = None
 
+looping = True
 while looping:
 
     detector.detect()
@@ -56,13 +57,10 @@ while looping:
     
     # Separate reference and target tags
     reference_tags = {}
-    target_tags = {}
     
     for tag in active_tags:
         if tag.tag_id in FIXED_TAGS:
             reference_tags[tag.tag_id] = tag
-        elif tag.tag_id in TARGET_TAGS:
-            target_tags[tag.tag_id] = tag
 
         #Visualize the tags
         frame = plotPoint(frame, tag.center, CENTER_COLOR)
@@ -74,7 +72,7 @@ while looping:
         plotPoint(frame, tag.center, colour=(0, 255, 0))
     
     # Compute homography from visible static tags (need at least 4)
-    homography_matrix = None
+
     if len(reference_tags) >= 4:
         marker_centre_points = []
         marker_coordinates = []
@@ -86,6 +84,9 @@ while looping:
                 marker_coordinates.append((float(world_xyz[0]), float(world_xyz[1])))
         if len(marker_centre_points) >= 4:
             homography_matrix = calculate_homography(marker_centre_points, marker_coordinates)
+        else:
+            if homography_matrix is not None:
+                print("Not enough reference tags to calculate homography, using previous homography matrix")
 
     # Run HSV detector
     hsv_colour_detector.detect()

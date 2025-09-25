@@ -407,3 +407,8 @@ class HSVColourDetector(Detector):
         if(self._homography_matrix is None):
             raise ValueError("Homography matrix is not set. Please set the homography matrix first.")
         self._estimate_object_position = estimate_object_position
+
+    def get_largest_object(self) -> HSVColourDetection:
+        if len(self._active_objects) == 0:
+            return None
+        return max(self._active_objects, key=lambda x: x.area)
