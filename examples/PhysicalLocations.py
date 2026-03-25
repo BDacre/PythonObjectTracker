@@ -4,7 +4,7 @@ import numpy as np
 
 TILE_SPACERS = 0.1 #100mm
 TILE_EDGE_TO_CENTER = 0.0805 #80.5mm
-MARKER_OFFSET = (0.083,0.005, 0.049) #83mm, 5mm, 49mm. Distance from the tile corner to the centre of the markers
+MARKER_OFFSET = (0.088,0.005, 0.049) #88mm, 5mm, 49mm. Distance from the tile corner to the centre of the markers
 
 REGION_LOCATIONS = {
     "TILE_NW": [-(TILE_SPACERS/2 +2*TILE_EDGE_TO_CENTER), #x_min

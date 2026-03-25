@@ -4,6 +4,8 @@ from ObjectTracker.Visualization import CORNER_COLOR, plotPoint, plotText, CENTE
 import cv2
 import os
 from multiprocessing import Manager, freeze_support
+from datetime import datetime
+
 STATIC_TAG_FAMILY = "tag36h11"
 OBJECT_TAG_FAMILY = "tag16h5"
 STATIC_TAG_SIZE = 0.07
@@ -14,6 +16,9 @@ EXIT_KEY = ord('q')
 CAMERA_INDEX = 1
 CAMERA_CALIBRATION_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "Calibration", "Cameras", "USB8MP02G", "CalibrationCoefficients")
 CAMERA_EXPOSURE = 1/32
+
+SAVED_FRAMES_DIR = os.path.join(os.path.dirname(__file__), "..", "SavedFrames")
+SAVE_FRAME_KEY = ord('s')
 
 
 def main():
@@ -70,6 +75,11 @@ def main():
 
         if key == EXIT_KEY:
             looping = False
+        elif key == SAVE_FRAME_KEY:
+            ts = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+            filename = os.path.join(SAVED_FRAMES_DIR, f"frame_{ts}.png")
+            cv2.imwrite(filename, frame)
+            print(f"Saved frame to: {filename}")
 
     # loop over; clean up and dump the last updated frame for convenience of debugging
     cv2.destroyAllWindows()

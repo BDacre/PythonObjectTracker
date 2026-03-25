@@ -10,7 +10,7 @@ EXIT_KEY = ord('q')
 
 CAMERA_INDEX = 1
 CAMERA_CALIBRATION_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "Calibration", "Cameras", "USB8MP02G", "CalibrationCoefficients")
-CAMERA_EXPOSURE = 1/32
+CAMERA_EXPOSURE = 1/4
 
 COLOUR_DICT = {
     # Threshold for detecting certain colours in HSV space
@@ -31,7 +31,7 @@ LIST = []
 
 cam = CameraControl(CAMERA_INDEX, CAMERA_CALIBRATION_DIR)
 cam.calibrate_camera(CAMERA_CALIBRATION_DIR)
-#cam.set_camera_exposure_time(CAMERA_EXPOSURE)
+cam.set_camera_exposure_properties(CAMERA_EXPOSURE)
 detector = HSVColourDetector(cam, COLOUR, COLOUR_DICT, LIST, AREA_DETECTED_OBJECT)
 detector.show_masked_image(SHOW_MASKED_IMAGE)
 if RADIUS_TRACKING:

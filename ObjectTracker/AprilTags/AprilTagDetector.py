@@ -300,3 +300,6 @@ class AprilTagDetector(Detector):
         transformed = scale * rotation.apply(camera_pts) + translation
         
         return (transformed - world_pts).flatten()
+
+    def set_max_tag_id(self, max_tag_id: int):
+        self.max_tag_id = max_tag_id

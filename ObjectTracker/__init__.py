@@ -21,7 +21,8 @@ from .Visualization import (
 from .AprilTags import (
     AprilTagDetector,
     AprilTagTracker, 
-    AprilTagDetection
+    AprilTagDetection,
+    TagPose
 )
 
 # HSV Color detection subpackage
@@ -29,10 +30,6 @@ from .HSVColour import (
     HSVColourDetector,
     HSVColourTracker,
     HSVColourDetection
-)
-
-from .Regions import (
-    Region
 )
 
 # Version info
@@ -59,12 +56,10 @@ __all__ = [
     "AprilTagDetector",
     "AprilTagTracker",
     "AprilTagDetection",
+    "TagPose",
     
     # HSV Color detection
     "HSVColourDetector", 
     "HSVColourTracker",
     "HSVColourDetection",
-    
-    # Regions
-    "Region",
 ]

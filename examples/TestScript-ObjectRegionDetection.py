@@ -1,7 +1,7 @@
 from ObjectTracker.AprilTags.AprilTagDetector import AprilTagDetector
 from ObjectTracker.CameraControl import CameraControl
 from ObjectTracker.Visualization import CORNER_COLOR, plotPoint, plotText, CENTER_COLOR
-from ObjectTracker.Regions import Region
+from RegionManager import Region #now its own repo
 from PhysicalLocations import TILE_SPACERS, TILE_EDGE_TO_CENTER, MARKER_OFFSET, REGION_LOCATIONS, FIXED_TAGS, FIXED_TAGS_REAL_WORLD_POSITIONS
 import cv2
 import os

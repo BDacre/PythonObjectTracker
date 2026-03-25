@@ -24,6 +24,9 @@ class Detector(ABC):
     
     def get_focal_length(self):
         return self._cam_focal_length
+
+    def close(self):
+        self.cam.close_camera()
     
     def calculate_homography(self, points_initial_ref_frame, known_points_transformed_ref_frame):
         """
