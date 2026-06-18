@@ -18,6 +18,15 @@ class HSVColourDetection(Detection):
         self.contour = None
         "The contour of the detection in image pixel coordinates."
 
+    @property
+    def centre(self):
+        """British-spelling alias for :attr:`center`; kept in sync both ways."""
+        return self.center
+
+    @centre.setter
+    def centre(self, value):
+        self.center = value
+
     def __str__(self):
         return (
             "Detection object:"

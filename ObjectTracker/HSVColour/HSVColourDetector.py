@@ -1,18 +1,30 @@
-import os.path
+import logging
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
 from ObjectTracker.CameraControl import CameraControl
-# from .Homeography import calculate_homography, pixel_to_real_world  # Not used
 from ObjectTracker.Detector import Detector
 from ObjectTracker.Detection import Detection
-from ObjectTracker.Tracker import Tracker
 from .ColourDetection import HSVColourDetection
 from .HSVColourTracker import HSVColourTracker
 import uuid
 import numpy as np
 import cv2
+
+logger = logging.getLogger(__name__)
+
+# --- Detection / masking tuning constants ---
+# Default minimum contour area (px^2) for a blob to count as a detection.
+DEFAULT_AREA_DETECTED_OBJECT = 600
+# Morphological MORPH_CLOSE iterations used to clean the edge mask.
+MASK_MORPH_ITERATIONS = 10
+# Canny edge-detection thresholds (low, high) and aperture used in mask cleanup.
+CANNY_THRESHOLDS = (100, 200)
+CANNY_APERTURE = 3
+# Default frame-to-frame matching thresholds.
+DEFAULT_IOU_THRESHOLD = 0.1
+DEFAULT_RADIUS_THRESHOLD = 50
 
 """
 HSVColourDetector is a class for detecting and tracking colored objects in video frames using HSV color space.
@@ -81,8 +93,8 @@ Parameters:
         Binary mask to limit detection to specific regions. If None, entire frame is used.
 """
 class HSVColourDetector(Detector):
-    def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list:list[Detection]=None, 
-                 area_detected_object: int = 600, region_mask:np.ndarray=None, tracker_max_appearances: int = 5, tracker_appearance_threshold: int = 3):
+    def __init__(self, cam:CameraControl, colour_to_detect:str=None, colour_dict:dict=None, shared_list:list=None,
+                 area_detected_object: int = DEFAULT_AREA_DETECTED_OBJECT, region_mask:np.ndarray=None, tracker_max_appearances: int = 5, tracker_appearance_threshold: int = 3):
 
 
         self.cam: CameraControl = cam
@@ -101,53 +113,44 @@ class HSVColourDetector(Detector):
         self._area_detected_object = area_detected_object
         self._region_mask = region_mask
 
+        # NOTE: each detect() appends that frame's active detections to the shared
+        # list; it grows unbounded, so the consumer is responsible for draining it.
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
-        self._tracked_objects: list[HSVColourDetection] = []
-        self._tracked_ids: list[int] = []
+        self._tracked_objects: list[HSVColourTracker] = []
+        self._tracked_ids: list[str] = []
         self._active_objects: list[HSVColourDetection] = []
 
         self.tracker_max_appearances = tracker_max_appearances
         self.tracker_appearance_threshold = tracker_appearance_threshold
 
-        self._estimate_object_position = False
-        self._homography_matrix = None
-        
         self._show_masked_image = False
 
         self._frame_to_frame_tracking_method = "iou"
-        self._iou_threshold = 0.1
-        self._radius_threshold = 50
+        self._iou_threshold = DEFAULT_IOU_THRESHOLD
+        self._radius_threshold = DEFAULT_RADIUS_THRESHOLD
 
 
     def detect(self) -> None:
-        # now = time.perf_counter()
         success, frame = self.cam.read_frame()
         if not success:
-            print("Failed to read frame from camera.")
+            logger.warning("Failed to read frame from camera.")
             return
 
-        #processed_image = self._preprocess_image(frame)
         if self._colour is None:
-            print("No colour set. Please set a colour to detect before detecting.")
+            logger.warning("No colour set. Please set a colour to detect before detecting.")
             return
-        
+
         hsv_threshold = self._get_hsv_threshold(self._colour)
         if hsv_threshold is None:
-            print(f"Colour {self._colour} not found in colour dict")
+            logger.warning("Colour %s not found in colour dict", self._colour)
             return
 
-        detections = self._detect_coloured_object(frame, hsv_threshold, self._area_detected_object, 
+        detections = self._detect_coloured_object(frame, hsv_threshold, self._area_detected_object,
                                                   region_mask=self._region_mask)
-        
-        if self._estimate_object_position:
-            detections = self._estimate_object_position(detections, self._object_height)
 
         # Assign IDs based on previously active objects
         detections = self._assign_ids(detections, self._tracked_objects, self._iou_threshold)
-
-        if self._estimate_object_position:
-            detections = self._estimate_object_position(detections, self._object_height)
 
         #Check Objects that were previously tracked and update them if they are still present
         for tracked_object in self._tracked_objects:
@@ -167,21 +170,29 @@ class HSVColourDetector(Detector):
                 self._tracked_objects.append(HSVColourTracker(detection, self.tracker_max_appearances, self.tracker_appearance_threshold))
                 self._tracked_ids.append(detection.id)
 
-        #Remove objects that are no longer tracked
-        for index, tracked_object in enumerate(self._tracked_objects):
-            if tracked_object.appearances < 1:
-                self._tracked_objects.pop(index)
-                self._tracked_ids.remove(tracked_object.detection.id)
-                print(f"OBJECT {tracked_object.detection.id} NO LONGER TRACKED")
+        self._prune_dead_trackers()
 
-        # for tracked_tag in self.tracked_tags:
-        #     if tracked_tag.active:
-        #         print(time.perf_counter(), tracked_tag.detection.tag_id, tracked_tag.appearances)
-        self._active_objects = list(filter(lambda object: object.active, self._tracked_objects))
-        self._active_objects = list(map(lambda object: object.detection, self._active_objects))
+        self._active_objects = [tracker.detection for tracker in self._tracked_objects if tracker.active]
 
-        self._shared_list.append(self._active_objects) 
-    
+        self._shared_list.append(self._active_objects)
+
+    def _prune_dead_trackers(self) -> None:
+        """Drop trackers whose appearance count has fallen below 1.
+
+        Rebuilds the tracked-object and tracked-id lists together so they stay in
+        sync (the previous in-place ``pop`` during iteration could skip entries).
+        """
+        survivors = []
+        survivor_ids = []
+        for tracker in self._tracked_objects:
+            if tracker.appearances < 1:
+                logger.info("Object %s no longer tracked", tracker.detection.id)
+                continue
+            survivors.append(tracker)
+            survivor_ids.append(tracker.detection.id)
+        self._tracked_objects = survivors
+        self._tracked_ids = survivor_ids
+
 
     def _detect_coloured_object(self, frame, hsv_threshold:list[tuple[int, int, int]], 
                                 area_detected_object:int, region_mask:np.ndarray=None):
@@ -211,10 +222,14 @@ class HSVColourDetector(Detector):
 
 
             M = cv2.moments(c)
-            cx = int(M['m10'] / M['m00'])
-            cy = int(M['m01'] / M['m00'])
-            detection.center = [cx, cy]
-            detection.centre = [cx, cy]  # For compatibility
+            if M['m00'] != 0:
+                cx = int(M['m10'] / M['m00'])
+                cy = int(M['m01'] / M['m00'])
+            else:
+                # Degenerate (zero-area) contour: fall back to bounding-box centre.
+                x, y, w, h = detection.bounding_box
+                cx, cy = x + w // 2, y + h // 2
+            detection.center = [cx, cy]  # `centre` is an alias property of `center`
 
             return_detections.append(detection)
 
@@ -222,11 +237,9 @@ class HSVColourDetector(Detector):
         return return_detections
     
 
-    def _mask_frame(self, frame: np.ndarray, hsv_threshold:list[tuple[int, int, int]], 
+    def _mask_frame(self, frame: np.ndarray, hsv_threshold:list[tuple[int, int, int]],
                    region_mask:np.ndarray=None) -> np.ndarray:
-        
-        MORPH_ITERATIONS = 10
-        
+
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         mask = cv2.inRange(hsv, hsv_threshold[0][0], hsv_threshold[0][1])
         #if multiple thresholds, combine them
@@ -247,14 +260,12 @@ class HSVColourDetector(Detector):
         # kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         # mask_cleaned = cv2.morphologyEx(imask, cv2.MORPH_OPEN, kernel)
 
-        edges = cv2.Canny(frame, 100, 200, apertureSize=3)
-        # cv2.imshow('DEBUG CANNY', edges)
+        edges = cv2.Canny(frame, CANNY_THRESHOLDS[0], CANNY_THRESHOLDS[1], apertureSize=CANNY_APERTURE)
         edge_inv = 255 - edges
 
-        # Use dialtion and erosion to increase the size of the border
+        # Use dilation and erosion to increase the size of the border
         kernel = np.ones((3, 3), 'uint8')
-        #erode = cv2.erode(edge_inv, kernel, iterations=1)
-        clean = cv2.morphologyEx(edge_inv, cv2.MORPH_CLOSE, kernel, iterations= MORPH_ITERATIONS) #MORPH close is Dilation followed by Erosion
+        clean = cv2.morphologyEx(edge_inv, cv2.MORPH_CLOSE, kernel, iterations=MASK_MORPH_ITERATIONS) #MORPH close is Dilation followed by Erosion
 
         # Combine the two images
         final = cv2.bitwise_and(clean, masked)
@@ -279,7 +290,7 @@ class HSVColourDetector(Detector):
     def _get_hsv_threshold(self, colour_to_detect:str):
         colour_to_detect = colour_to_detect.upper()
         if colour_to_detect not in self._colour_dict:
-            print(f"Colour {colour_to_detect} not found in colour dict")
+            logger.warning("Colour %s not found in colour dict", colour_to_detect)
             return None
         return self._colour_dict[colour_to_detect]
 
@@ -394,19 +405,14 @@ class HSVColourDetector(Detector):
         self._show_masked_image = show_masked_image
 
 
-    def tracking_method_iou(self, iou_threshold:float = 0.1):
+    def tracking_method_iou(self, iou_threshold:float = DEFAULT_IOU_THRESHOLD):
         self._frame_to_frame_tracking_method = "iou"
         self._iou_threshold = iou_threshold
 
 
-    def tracking_method_radius(self, radius_threshold:int = 50):
+    def tracking_method_radius(self, radius_threshold:int = DEFAULT_RADIUS_THRESHOLD):
         self._frame_to_frame_tracking_method = "radius"
         self._radius_threshold = radius_threshold
-
-    def estimate_object_position(self, estimate_object_position:bool = True):
-        if(self._homography_matrix is None):
-            raise ValueError("Homography matrix is not set. Please set the homography matrix first.")
-        self._estimate_object_position = estimate_object_position
 
     def get_largest_object(self) -> HSVColourDetection:
         if len(self._active_objects) == 0:

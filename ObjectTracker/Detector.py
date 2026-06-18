@@ -1,16 +1,13 @@
 from abc import ABC, abstractmethod
-import ObjectTracker.CameraControl as cam
 import numpy as np
 import cv2
 
 class Detector(ABC):
-    def __init__(self) -> None:
-        self.cam:cam.CameraControl
-        self._cam_principal_point:tuple[float, float]
-        self._cam_focal_length:tuple[float, float]
-        self._camera_intrinsics:list[float]
-        self.appearances
-        self.threshold
+    # Attributes set by concrete subclasses in their own __init__:
+    #   cam: CameraControl
+    #   _cam_principal_point: tuple[float, float]
+    #   _cam_focal_length: tuple[float, float]
+    #   _camera_intrinsics: list[float]
 
     @abstractmethod
     def detect(self):
@@ -64,11 +61,12 @@ class Detector(ABC):
         """
 
         if camera_matrix is None:
-            camera_matrix = self._camera_intrinsics
-
-        # Get camera parameters
-        fx, fy = camera_matrix[0, 0], camera_matrix[1, 1]
-        cx, cy = camera_matrix[0, 2], camera_matrix[1, 2]
+            # self._camera_intrinsics is the flat [fx, fy, cx, cy] form.
+            fx, fy, cx, cy = self._camera_intrinsics
+        else:
+            # camera_matrix is a 3x3 intrinsic matrix.
+            fx, fy = camera_matrix[0, 0], camera_matrix[1, 1]
+            cx, cy = camera_matrix[0, 2], camera_matrix[1, 2]
         
         # Convert to normalized camera coordinates
         x_normalized = (point_2d[0] - cx) / fx

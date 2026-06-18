@@ -1,8 +1,7 @@
+import logging
 import cv2
 import pupil_apriltags as pat
 import numpy as np
-import time
-import multiprocessing
 from typing import List
 from .AprilTagTracker import AprilTagTracker
 from ObjectTracker.CameraControl import CameraControl
@@ -11,6 +10,13 @@ from ObjectTracker.Detection import Detection
 from .AprilTagDetection import AprilTagDetection
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
+
+logger = logging.getLogger(__name__)
+
+# Default minimum tag area (px^2) below which a detection is rejected.
+DEFAULT_AREA_DETECTION_THRESHOLD = 200
+# Tolerances on the homography bottom row (should be ~[0, 0, 1]) for an affine tag.
+AFFINE_THRESHOLD = (0.1, 0.1, 0.1)
 
 """
 AprilTagDetector is a class for detecting and tracking AprilTags in video frames. 
@@ -97,30 +103,31 @@ class AprilTagDetector(Detector):
             decode_sharpening=detector_params["decode_sharpening"],
             debug=detector_params["debug"])
 
-        self._tracked_tags: List[AprilTagDetection] = []
+        self._tracked_tags: List[AprilTagTracker] = []
         self._tracked_ids: List[int] = []
         self._active_tags: List[AprilTagDetection] = []
 
         self.tracker_max_appearances = tracker_max_appearances
         self.tracker_appearance_threshold = tracker_appearance_threshold
 
+        # NOTE: each detect() appends that frame's active detections to the shared
+        # list; it grows unbounded, so the consumer is responsible for draining it.
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
         self._tag_size = tag_size #meters
         self._estimate_tag_pose = estimate_tag_pose
 
         #Filtering options
-        self.area_detection_threshold =  200 # Default area threshold
+        self.area_detection_threshold = DEFAULT_AREA_DETECTION_THRESHOLD
         self.max_tag_id = max_tag_id
 
     # def start(self) -> None:
     #     self._process.start()
 
     def detect(self) -> None:
-        # now = time.perf_counter()
         success, frame = self.cam.read_frame()
         if not success:
-            print("Failed to read frame from camera.")
+            logger.warning("Failed to read frame from camera.")
             return
 
         processed_image = self._preprocess_image(frame)
@@ -149,19 +156,28 @@ class AprilTagDetector(Detector):
                 self._tracked_tags.append(AprilTagTracker(new_tag, self.tracker_max_appearances, self.tracker_appearance_threshold))
                 self._tracked_ids.append(new_tag.tag_id)
 
-        for index, tracked_tag in enumerate(self._tracked_tags):
-            if tracked_tag.appearances < 1:
-                self._tracked_tags.pop(index)
-                self._tracked_ids.remove(tracked_tag.detection.tag_id)
-                print(f"TAG {tracked_tag.detection.tag_id} NO LONGER TRACKED")
+        self._prune_dead_trackers()
 
-        # for tracked_tag in self.tracked_tags:
-        #     if tracked_tag.active:
-        #         print(time.perf_counter(), tracked_tag.detection.tag_id, tracked_tag.appearances)
-        self._active_tags = list(filter(lambda tag: tag.active, self._tracked_tags))
-        self._active_tags = list(map(lambda tag: tag.detection, self._active_tags))
+        self._active_tags = [tracker.detection for tracker in self._tracked_tags if tracker.active]
 
-        self._shared_list.append(self._active_tags) 
+        self._shared_list.append(self._active_tags)
+
+    def _prune_dead_trackers(self) -> None:
+        """Drop trackers whose appearance count has fallen below 1.
+
+        Rebuilds the tracked-tag and tracked-id lists together so they stay in
+        sync (the previous in-place ``pop`` during iteration could skip entries).
+        """
+        survivors = []
+        survivor_ids = []
+        for tracker in self._tracked_tags:
+            if tracker.appearances < 1:
+                logger.info("Tag %s no longer tracked", tracker.detection.tag_id)
+                continue
+            survivors.append(tracker)
+            survivor_ids.append(tracker.detection.tag_id)
+        self._tracked_tags = survivors
+        self._tracked_ids = survivor_ids
 
     def get_active_tags(self) -> List[AprilTagDetection]:
         return self._active_tags
@@ -233,8 +249,6 @@ class AprilTagDetector(Detector):
         return None
 
     def _verify_affine_homography(self, tag):
-        AFFINE_THRESHOLD = (0.1, 0.1, 0.1)
-
         # Get homography
         homography = tag.homography
 
