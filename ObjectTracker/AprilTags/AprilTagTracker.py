@@ -7,5 +7,5 @@ class AprilTagTracker(Tracker):
         super().__init__(detection, max_appearances, threshold)
 
     def compare(self, new_tag: AprilTagDetection) -> bool:
-        # Check if the tag has the same ID
-        return self.detection.tag_id == new_tag.tag_id
+        return (self.detection.tag_id == new_tag.tag_id and
+                self.detection.tag_family == new_tag.tag_family)
