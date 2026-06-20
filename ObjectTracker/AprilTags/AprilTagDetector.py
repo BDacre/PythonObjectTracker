@@ -101,36 +101,50 @@ class AprilTagDetector(Detector):
         # Merge defaults with user params (user params take precedence)
         detector_params = {**DEFAULT_DETECTOR_PARAMS, **(detector_params or {})}
 
-        self._detector = pat.Detector(
-            families=tag_families,
-            nthreads=1,
-            quad_decimate=detector_params["quad_decimate"],
-            quad_sigma=detector_params["quad_sigma"],
-            refine_edges=detector_params["refine_edges"],
-            decode_sharpening=detector_params["decode_sharpening"],
-            debug=detector_params["debug"])
+        def _make_detector(families: str) -> pat.Detector:
+            return pat.Detector(
+                families=families,
+                nthreads=1,
+                quad_decimate=detector_params["quad_decimate"],
+                quad_sigma=detector_params["quad_sigma"],
+                refine_edges=detector_params["refine_edges"],
+                decode_sharpening=detector_params["decode_sharpening"],
+                debug=detector_params["debug"],
+            )
 
-        self._tracked_tags: List[AprilTagTracker] = []
-        self._tracked_ids: List[int] = []
-        self._active_tags: List[AprilTagDetection] = []
-
-        self.tracker_max_appearances = tracker_max_appearances
-        self.tracker_appearance_threshold = tracker_appearance_threshold
-
-        # NOTE: each detect() appends that frame's active detections to the shared
-        self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
-
-        # Support per-family sizes: normalize dict keys to bytes to match
-        # pupil_apriltags' tag_family format, e.g. b"tag36h11".
+        # When multiple families with different sizes are provided, create one
+        # detector per family.  A single combined detector lets tag16h5's 4×4
+        # decoder consume quads that tag36h11's 6×6 decoder needs, causing the
+        # larger-family tags to go undetected (cross-family quad interference).
         if isinstance(tag_size, dict):
             self._tag_sizes = {
                 (k.encode() if isinstance(k, str) else k): v
                 for k, v in tag_size.items()
             }
             self._tag_size = None
+            self._per_family_detectors = {
+                (k.encode() if isinstance(k, str) else k): _make_detector(
+                    k if isinstance(k, str) else k.decode()
+                )
+                for k in tag_size.keys()
+            }
+            self._detector = None
         else:
             self._tag_sizes = None
             self._tag_size = tag_size
+            self._per_family_detectors = None
+            self._detector = _make_detector(tag_families)
+
+        self._tracked_tags: List[AprilTagTracker] = []
+        self._tracked_ids: List[int] = []
+        self._active_tags: List[AprilTagDetection] = []
+        self._last_raw_detections: List[AprilTagDetection] = []
+
+        self.tracker_max_appearances = tracker_max_appearances
+        self.tracker_appearance_threshold = tracker_appearance_threshold
+
+        # NOTE: each detect() appends that frame's active detections to the shared
+        self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
         # 3x3 camera matrix for per-family solvePnP pose estimation.
         fx, fy, cx, cy = self._camera_intrinsics
@@ -155,31 +169,32 @@ class AprilTagDetector(Detector):
 
         processed_image = self._preprocess_image(frame)
 
-        if self._tag_sizes is not None:
-            # Per-family sizes: detect without pupil_apriltags pose estimation,
-            # then compute each tag's pose with solvePnP using the correct size.
-            raw = self._detector.detect(processed_image, estimate_tag_pose=False)
+        if self._per_family_detectors is not None:
+            # Run one detector per family to avoid cross-family quad interference
+            # (e.g. tag16h5 consuming quads that tag36h11 needs).
             unfiltered_tags = []
-            for d in raw:
-                tag = AprilTagDetection().from_pupil_apriltags_detection(d)
-                if self._estimate_tag_pose:
-                    size = self._tag_sizes.get(tag.tag_family)
-                    if size is not None:
-                        s = size / 2.0
-                        obj_pts = np.array(
-                            [[-s, -s, 0], [s, -s, 0], [s, s, 0], [-s, s, 0]],
-                            dtype=np.float32,
-                        )
-                        ok, rvec, tvec = cv2.solvePnP(
-                            obj_pts,
-                            tag.corners.astype(np.float32),
-                            self._camera_matrix_3x3,
-                            np.zeros((4, 1)),
-                        )
-                        if ok:
-                            tag.pose_R, _ = cv2.Rodrigues(rvec)
-                            tag.pose_t = tvec
-                unfiltered_tags.append(tag)
+            for fam_bytes, fam_det in self._per_family_detectors.items():
+                raw = fam_det.detect(processed_image, estimate_tag_pose=False)
+                for d in raw:
+                    tag = AprilTagDetection().from_pupil_apriltags_detection(d)
+                    if self._estimate_tag_pose:
+                        size = self._tag_sizes.get(tag.tag_family)
+                        if size is not None:
+                            s = size / 2.0
+                            obj_pts = np.array(
+                                [[-s, -s, 0], [s, -s, 0], [s, s, 0], [-s, s, 0]],
+                                dtype=np.float32,
+                            )
+                            ok, rvec, tvec = cv2.solvePnP(
+                                obj_pts,
+                                tag.corners.astype(np.float32),
+                                self._camera_matrix_3x3,
+                                np.zeros((4, 1)),
+                            )
+                            if ok:
+                                tag.pose_R, _ = cv2.Rodrigues(rvec)
+                                tag.pose_t = tvec
+                    unfiltered_tags.append(tag)
         else:
             raw = self._detector.detect(
                 processed_image,
@@ -189,8 +204,17 @@ class AprilTagDetector(Detector):
             )
             unfiltered_tags = [AprilTagDetection().from_pupil_apriltags_detection(d) for d in raw]
 
+        self._last_raw_detections = unfiltered_tags
+
         #determine what detected tags to keep
         new_tags = list(filter(self._filter_tag, unfiltered_tags))
+        logger.debug(
+            "detect: raw=%s  filtered_in=%s  rejected=%s",
+            [(d.tag_family, d.tag_id) for d in unfiltered_tags],
+            [(d.tag_family, d.tag_id) for d in new_tags],
+            [(d.tag_family, d.tag_id, "affine" if not self._verify_affine_homography(d) else "area" if not self._verify_area(d) else "whitelist")
+             for d in unfiltered_tags if d not in new_tags],
+        )
 
         
         #Check Tags that were previously tracked
@@ -231,6 +255,10 @@ class AprilTagDetector(Detector):
             survivors.append(tracker)
         self._tracked_tags = survivors
         self._tracked_ids = [(t.detection.tag_id, t.detection.tag_family) for t in survivors]
+
+    def get_raw_detections(self) -> List[AprilTagDetection]:
+        """Return all raw detections from the most recent detect() call, before any filtering."""
+        return self._last_raw_detections
 
     def get_active_tags(self) -> List[AprilTagDetection]:
         return self._active_tags
