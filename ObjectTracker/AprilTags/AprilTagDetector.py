@@ -51,8 +51,9 @@ Parameters:
         The video capture object used to read frames from the camera.
     shared_list (multiprocessing.Manager().list): 
         A shared list for inter-process communication to store active tags.
-    max_tag_id (int): 
-        The maximum ID of the AprilTags to detect. Helps to reduce false positives for unknown tags.
+    tag_id_whitelist (List[int]):
+        Explicit list of tag IDs to accept. Only tags whose ID is in this list will be tracked.
+        If None, all detected tag IDs are accepted. Use set_max_tag_id() to populate this from a range.
     tag_families (str): 
         The family of AprilTags to detect.
     camera_intrinsics (List[float]): 
@@ -74,8 +75,8 @@ Parameters:
 """
 
 class AprilTagDetector(Detector):
-    def __init__(self, cam: CameraControl, shared_list:List[Detection] = None, tag_families: str = "tag16h5", 
-                 tag_size: float = 0.025, max_tag_id: int = 30, estimate_tag_pose: bool = True, detector_params: dict = None, 
+    def __init__(self, cam: CameraControl, shared_list:List[Detection] = None, tag_families: str = "tag16h5",
+                 tag_size: float = 0.025, tag_id_whitelist: List[int] = None, estimate_tag_pose: bool = True, detector_params: dict = None,
                  tracker_max_appearances: int = 5, tracker_appearance_threshold: int = 3) -> None:
 
         self.cam: CameraControl = cam
@@ -111,7 +112,6 @@ class AprilTagDetector(Detector):
         self.tracker_appearance_threshold = tracker_appearance_threshold
 
         # NOTE: each detect() appends that frame's active detections to the shared
-        # list; it grows unbounded, so the consumer is responsible for draining it.
         self._shared_list = shared_list if shared_list is not None else list() #if not provided, create an empty local list
 
         self._tag_size = tag_size #meters
@@ -119,7 +119,7 @@ class AprilTagDetector(Detector):
 
         #Filtering options
         self.area_detection_threshold = DEFAULT_AREA_DETECTION_THRESHOLD
-        self.max_tag_id = max_tag_id
+        self.tag_id_whitelist = set(tag_id_whitelist) if tag_id_whitelist is not None else None
 
     # def start(self) -> None:
     #     self._process.start()
@@ -277,32 +277,15 @@ class AprilTagDetector(Detector):
 
     #Filter detected tags to remove unwanted detections
     def _filter_tag(self, tag):
-        # Add filters
+        whitelist_pass = self.tag_id_whitelist is None or tag.tag_id in self.tag_id_whitelist
         return (self._verify_affine_homography(tag) and
                 self._verify_area(tag) and
-                tag.tag_id <= self.max_tag_id)
+                whitelist_pass)
 
     def _preprocess_image(self, image):
-
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)  # Convert to grayscale
-        blured = cv2.GaussianBlur(gray, (5, 5), 0)  # Gaussian blur
-        equalized = cv2.equalizeHist(blured)  # Histogram equalization
-
-        return equalized
-
-        # gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    
-        # # Add noise reduction
-        # denoised = cv2.fastNlMeansDenoising(gray)
-        
-        # # Use bilateral filter instead of Gaussian for edge preservation
-        # filtered = cv2.bilateralFilter(denoised, 9, 75, 75)
-        
-        # # Adaptive histogram equalization for better contrast
-        # clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-        # equalized = clahe.apply(filtered)
-        
-        # return equalized
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        return clahe.apply(gray)
 
     def _transform_error(self, params, camera_pts, world_pts):
         # params: [tx, ty, tz, rx, ry, rz, scale]
@@ -315,5 +298,5 @@ class AprilTagDetector(Detector):
         
         return (transformed - world_pts).flatten()
 
-    def set_max_tag_id(self, max_tag_id: int):
-        self.max_tag_id = max_tag_id
+    def set_max_tag_id(self, max_tag_id: int) -> None:
+        self.tag_id_whitelist = set(range(max_tag_id + 1))

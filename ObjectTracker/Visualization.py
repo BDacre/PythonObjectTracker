@@ -1,5 +1,4 @@
 
-from turtle import color
 import cv2
 
 LINE_LENGTH = 5
